@@ -1,0 +1,15 @@
+{
+  "name": "Lawn Bowling Practice Log",
+  "short_name": "Bowls Log",
+  "description": "Track and compare lawn bowling practice sessions.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2F5233",
+  "theme_color": "#2F5233",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
