@@ -239,6 +239,16 @@
     white-space:nowrap;
   }
   .subtotal-row td{border-top:1.5px solid var(--line);font-weight:700;padding-top:7px;}
+  .cat-subtotal-row td{border-top:1px dashed var(--line);font-weight:600;padding-top:5px;padding-bottom:9px;font-size:12.5px;}
+  .cat-subtotal-row .cat-label{font-style:italic;color:var(--muted);font-weight:600;}
+  .score-table th.person-head{border-radius:6px 6px 0 0;border-bottom:none;}
+  .score-table td.person-cell{background:var(--p-soft);}
+  .score-table td.tot-cell.person-cell{color:var(--p-strong);}
+  .subtotal-row td.person-cell{color:var(--p-strong);}
+  .session-divider .label{display:flex;align-items:center;gap:7px;}
+  .person-dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+  .li-meta .person-dot{margin-right:3px;}
+  .stat-box{border-left:4px solid var(--p-strong, transparent);}
   .badge{
     display:inline-block;background:var(--cream-dim);color:var(--lawn-dark);
     font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;
@@ -306,7 +316,7 @@
   .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
   .stat-box{background:var(--cream-dim);border-radius:10px;padding:10px 12px;}
   .stat-box .n{font-family:'Fraunces',serif;font-size:20px;font-weight:700;color:var(--lawn-dark);}
-  .stat-box .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;}
+  .stat-box .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.04em;display:flex;align-items:center;gap:5px;}
 </style>
 </head>
 <body>
@@ -328,6 +338,42 @@ const SCORE_OPTIONS = [
   { v: 1, label: '1 — 2 mats' },
   { v: 0, label: '0 — X' }
 ];
+
+/* ---------- Color schemes (per person / per session) ---------- */
+// Each palette entry doubles as a person theme (header/score styling) and,
+// indexed separately, a session theme (divider/label accent).
+const COLOR_PALETTE = [
+  { name: 'lawn',       header: '#2F5233', headerText: '#FFFDF8', soft: '#E3ECDF', strong: '#2F5233', dot: '#3F6B45' },
+  { name: 'brass',      header: '#8C6D3F', headerText: '#FFFDF8', soft: '#F3E9D3', strong: '#8C6D3F', dot: '#B08D57' },
+  { name: 'rust',       header: '#A64B2A', headerText: '#FFFDF8', soft: '#F5DFD3', strong: '#A64B2A', dot: '#C06341' },
+  { name: 'teal',       header: '#2B6777', headerText: '#FFFDF8', soft: '#DCEEF2', strong: '#2B6777', dot: '#3D8A9C' },
+  { name: 'plum',       header: '#6B4570', headerText: '#FFFDF8', soft: '#EDE1EF', strong: '#6B4570', dot: '#8A5D90' },
+  { name: 'slate',      header: '#435585', headerText: '#FFFDF8', soft: '#E1E4F2', strong: '#435585', dot: '#5A6EA3' },
+  { name: 'olive',      header: '#5C6B34', headerText: '#FFFDF8', soft: '#EAF0D9', strong: '#5C6B34', dot: '#7C8E49' },
+  { name: 'terracotta', header: '#9C4B58', headerText: '#FFFDF8', soft: '#F6E1E4', strong: '#9C4B58', dot: '#C97481' }
+];
+
+function hashStr(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) | 0; }
+  return Math.abs(h);
+}
+// Same name -> same color everywhere in the app (New Log, History, Compare),
+// even across different logs/sessions. Falls back to a stable per-slot color
+// for blank names (e.g. while a new log is still being filled in).
+function personColor(name, fallbackIdx) {
+  const key = (name && name.trim()) ? 'n:' + name.trim().toLowerCase() : 'i:' + fallbackIdx;
+  return COLOR_PALETTE[hashStr(key) % COLOR_PALETTE.length];
+}
+// Sessions aren't named, so they're colored by position within the log —
+// distinct from whichever colors that log's people happen to have.
+function sessionColor(sessionIdx) {
+  return COLOR_PALETTE[(sessionIdx + 3) % COLOR_PALETTE.length];
+}
+// Inline "Alice, Bob, Carol" list with a small color dot before each name.
+function peopleNamesHtml(people) {
+  return people.map((n, i) => `<span class="person-dot" style="background:${personColor(n, i).dot};"></span>${escapeHtml(n)}`).join(', ');
+}
 
 /* ---------- IndexedDB wrapper ---------- */
 const DB_NAME = 'bowlsLogDB';
@@ -575,7 +621,7 @@ async function renderHome() {
     return `<div class="list-item" data-open-log="${log.id}">
       <div class="li-main">
         <div class="li-date">${fmtDate(log.date)}</div>
-        <div class="li-meta">${log.people.join(', ')} · ${log.sessions.length} session${log.sessions.length>1?'s':''}${log.weather ? ' · '+escapeHtml(log.weather) : ''}</div>
+        <div class="li-meta">${peopleNamesHtml(log.people)} · ${log.sessions.length} session${log.sessions.length>1?'s':''}${log.weather ? ' · '+escapeHtml(log.weather) : ''}</div>
       </div>
       <div class="li-score">${grand}</div>
     </div>`;
@@ -687,20 +733,26 @@ function escapeHtml(s) {
 
 /* =========================== FORM =========================== */
 
-function scoreSelectHtml(sessionIdx, personIdx, cat, attIdx, field, value) {
+function scoreSelectHtml(sessionIdx, personIdx, cat, attIdx, field, value, color) {
   const opts = `<option value="" ${value===null?'selected':''}>–</option>` +
     SCORE_OPTIONS.map(o => `<option value="${o.v}" ${value===o.v?'selected':''}>${o.v}</option>`).join('');
-  return `<select class="score-input" data-s="${sessionIdx}" data-p="${personIdx}" data-cat="${cat}" data-att="${attIdx}" data-field="${field}">${opts}</select>`;
+  const style = color ? ` style="background:${color.soft};border-color:${color.soft};"` : '';
+  return `<select class="score-input" data-s="${sessionIdx}" data-p="${personIdx}" data-cat="${cat}" data-att="${attIdx}" data-field="${field}"${style}>${opts}</select>`;
 }
 
 function renderSessionGrid(draft, sessionIdx) {
   const session = draft.sessions[sessionIdx];
   const numPeople = draft.people.length;
+  const pColors = draft.people.map((name, i) => personColor(name, i));
+  const sColor = sessionColor(sessionIdx);
   let header1 = '<tr><th rowspan="2" style="text-align:left;">Category</th>';
-  draft.people.forEach((name) => { header1 += `<th colspan="3">${escapeHtml(name || 'Person')}</th>`; });
+  draft.people.forEach((name, i) => {
+    const c = pColors[i];
+    header1 += `<th colspan="2" class="person-head" style="background:${c.header};color:${c.headerText};">${escapeHtml(name || 'Person')}</th>`;
+  });
   header1 += '</tr>';
   let header2 = '<tr>';
-  draft.people.forEach(() => { header2 += `<th>FH</th><th>BH</th><th>Tot</th>`; });
+  draft.people.forEach((_, i) => { header2 += `<th style="color:${pColors[i].strong};">FH</th><th style="color:${pColors[i].strong};">BH</th>`; });
   header2 += '</tr>';
 
   let bodyRows = '';
@@ -710,26 +762,33 @@ function renderSessionGrid(draft, sessionIdx) {
       bodyRows += `<td class="cat-label">${att === 0 ? cat : ''}</td>`;
       for (let p = 0; p < numPeople; p++) {
         const rec = session.people[p][cat][att];
-        const rowTotal = (rec.fh !== null && rec.bh !== null) ? (rec.fh + rec.bh) : '–';
-        bodyRows += `<td>${scoreSelectHtml(sessionIdx, p, cat, att, 'fh', rec.fh)}</td>`;
-        bodyRows += `<td>${scoreSelectHtml(sessionIdx, p, cat, att, 'bh', rec.bh)}</td>`;
-        bodyRows += `<td class="tot-cell">${rowTotal}</td>`;
+        const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+        bodyRows += `<td class="person-cell" ${style}>${scoreSelectHtml(sessionIdx, p, cat, att, 'fh', rec.fh, pColors[p])}</td>`;
+        bodyRows += `<td class="person-cell" ${style}>${scoreSelectHtml(sessionIdx, p, cat, att, 'bh', rec.bh, pColors[p])}</td>`;
       }
       bodyRows += '</tr>';
     }
+    bodyRows += `<tr class="subtotal-row cat-subtotal-row"><td class="cat-label">Subtotal — ${cat}</td>`;
+    for (let p = 0; p < numPeople; p++) {
+      const ct = categoryPersonTotals(session, p, cat);
+      const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+      bodyRows += `<td class="tot-cell person-cell" ${style}>${ct.fh}</td><td class="tot-cell person-cell" ${style}>${ct.bh}</td>`;
+    }
+    bodyRows += '</tr>';
   });
 
   let subtotalRow = '<tr class="subtotal-row"><td class="cat-label">Session total</td>';
   for (let p = 0; p < numPeople; p++) {
     const t = sessionPersonTotals(session, p);
-    subtotalRow += `<td class="tot-cell">${t.fh}</td><td class="tot-cell">${t.bh}</td><td class="tot-cell">${t.total}</td>`;
+    const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+    subtotalRow += `<td class="tot-cell person-cell" ${style}>${t.fh}</td><td class="tot-cell person-cell" ${style}>${t.bh}</td>`;
   }
   subtotalRow += '</tr>';
 
   return `
     <div class="session-divider">
-      <span class="label">Session ${sessionIdx + 1}</span>
-      <div class="line"></div>
+      <span class="label"><span class="person-dot" style="background:${sColor.dot};"></span><span style="color:${sColor.strong};">Session ${sessionIdx + 1}</span></span>
+      <div class="line" style="border-top-color:${sColor.dot};opacity:0.6;"></div>
       ${draft.sessions.length > 1 ? `<button class="btn btn-danger btn-sm" data-remove-session="${sessionIdx}">Remove</button>` : ''}
     </div>
     <div style="overflow-x:auto;">
@@ -751,7 +810,7 @@ function renderForm() {
   let grandTotalRows = '';
   draft.people.forEach((name, i) => {
     const t = logPersonGrandTotals(draft, i);
-    grandTotalRows += `<div class="stat-box"><div class="n">${t.total}</div><div class="l">${escapeHtml(name || 'Person '+(i+1))} — FH ${t.fh} / BH ${t.bh}</div></div>`;
+    grandTotalRows += `<div class="stat-box" style="--p-strong:${personColor(name, i).strong};"><div class="n">${t.total}</div><div class="l"><span class="person-dot" style="background:${personColor(name, i).dot};"></span>${escapeHtml(name || 'Person '+(i+1))} — FH ${t.fh} / BH ${t.bh}</div></div>`;
   });
 
   return `
@@ -900,7 +959,7 @@ async function renderHistory() {
     return `<div class="list-item" data-open-log="${log.id}">
       <div class="li-main">
         <div class="li-date">${fmtDate(log.date)}</div>
-        <div class="li-meta">${log.people.map(escapeHtml).join(', ')} · ${log.sessions.length} session${log.sessions.length>1?'s':''}${log.weather ? ' · '+escapeHtml(log.weather) : ''}</div>
+      <div class="li-meta">${peopleNamesHtml(log.people)} · ${log.sessions.length} session${log.sessions.length>1?'s':''}${log.weather ? ' · '+escapeHtml(log.weather) : ''}</div>
       </div>
       <div class="li-score">${grand}</div>
     </div>`;
@@ -962,11 +1021,16 @@ function attachHistoryEvents() {
 function renderReadOnlySessionGrid(log, sessionIdx) {
   const session = log.sessions[sessionIdx];
   const numPeople = log.people.length;
+  const pColors = log.people.map((name, i) => personColor(name, i));
+  const sColor = sessionColor(sessionIdx);
   let header1 = '<tr><th rowspan="2" style="text-align:left;">Category</th>';
-  log.people.forEach((name) => { header1 += `<th colspan="3">${escapeHtml(name)}</th>`; });
+  log.people.forEach((name, i) => {
+    const c = pColors[i];
+    header1 += `<th colspan="2" class="person-head" style="background:${c.header};color:${c.headerText};">${escapeHtml(name)}</th>`;
+  });
   header1 += '</tr>';
   let header2 = '<tr>';
-  log.people.forEach(() => { header2 += `<th>FH</th><th>BH</th><th>Tot</th>`; });
+  log.people.forEach((_, i) => { header2 += `<th style="color:${pColors[i].strong};">FH</th><th style="color:${pColors[i].strong};">BH</th>`; });
   header2 += '</tr>';
 
   let bodyRows = '';
@@ -976,22 +1040,30 @@ function renderReadOnlySessionGrid(log, sessionIdx) {
       bodyRows += `<td class="cat-label">${att === 0 ? cat : ''}</td>`;
       for (let p = 0; p < numPeople; p++) {
         const rec = session.people[p][cat][att];
-        const rowTotal = (rec.fh !== null && rec.bh !== null) ? (rec.fh + rec.bh) : '–';
-        bodyRows += `<td>${rec.fh ?? '–'}</td><td>${rec.bh ?? '–'}</td><td class="tot-cell">${rowTotal}</td>`;
+        const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+        bodyRows += `<td class="person-cell" ${style}>${rec.fh ?? '–'}</td><td class="person-cell" ${style}>${rec.bh ?? '–'}</td>`;
       }
       bodyRows += '</tr>';
     }
+    bodyRows += `<tr class="subtotal-row cat-subtotal-row"><td class="cat-label">Subtotal — ${cat}</td>`;
+    for (let p = 0; p < numPeople; p++) {
+      const ct = categoryPersonTotals(session, p, cat);
+      const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+      bodyRows += `<td class="tot-cell person-cell" ${style}>${ct.fh}</td><td class="tot-cell person-cell" ${style}>${ct.bh}</td>`;
+    }
+    bodyRows += '</tr>';
   });
 
   let subtotalRow = '<tr class="subtotal-row"><td class="cat-label">Session total</td>';
   for (let p = 0; p < numPeople; p++) {
     const t = sessionPersonTotals(session, p);
-    subtotalRow += `<td class="tot-cell">${t.fh}</td><td class="tot-cell">${t.bh}</td><td class="tot-cell">${t.total}</td>`;
+    const style = `style="--p-soft:${pColors[p].soft};--p-strong:${pColors[p].strong};"`;
+    subtotalRow += `<td class="tot-cell person-cell" ${style}>${t.fh}</td><td class="tot-cell person-cell" ${style}>${t.bh}</td>`;
   }
   subtotalRow += '</tr>';
 
   return `
-    <div class="session-divider"><span class="label">Session ${sessionIdx + 1}</span><div class="line"></div></div>
+    <div class="session-divider"><span class="label"><span class="person-dot" style="background:${sColor.dot};"></span><span style="color:${sColor.strong};">Session ${sessionIdx + 1}</span></span><div class="line" style="border-top-color:${sColor.dot};opacity:0.6;"></div></div>
     <div style="overflow-x:auto;">
       <table class="score-table"><thead>${header1}${header2}</thead><tbody>${bodyRows}${subtotalRow}</tbody></table>
     </div>
@@ -1007,7 +1079,7 @@ async function renderHistoryDetail() {
   let grandTotalRows = '';
   log.people.forEach((name, i) => {
     const t = logPersonGrandTotals(log, i);
-    grandTotalRows += `<div class="stat-box"><div class="n">${t.total}</div><div class="l">${escapeHtml(name)} — FH ${t.fh} / BH ${t.bh}</div></div>`;
+    grandTotalRows += `<div class="stat-box" style="--p-strong:${personColor(name, i).strong};"><div class="n">${t.total}</div><div class="l"><span class="person-dot" style="background:${personColor(name, i).dot};"></span>${escapeHtml(name)} — FH ${t.fh} / BH ${t.bh}</div></div>`;
   });
 
   return `
@@ -1176,9 +1248,9 @@ function renderCompareByPerson(logs) {
   const names = Object.keys(peopleTotals);
 
   const tableRows = names.map((n) => `<tr>
-    <td style="text-align:left;font-weight:600;">${escapeHtml(n)}</td>
+    <td style="text-align:left;font-weight:600;"><span class="person-dot" style="background:${personColor(n).dot};"></span>${escapeHtml(n)}</td>
     <td>${peopleTotals[n].cats['Long'].total}</td><td>${peopleTotals[n].cats['Short'].total}</td><td>${peopleTotals[n].cats['Pulled T'].total}</td>
-    <td class="tot-cell">${peopleTotals[n].total}</td>
+    <td class="tot-cell" style="color:${personColor(n).strong};">${peopleTotals[n].total}</td>
   </tr>`).join('');
 
   return `
@@ -1208,7 +1280,7 @@ function renderCompareByPerson(logs) {
     <div class="card">
       <h3>Summary — ${fmtDate(date)}</h3>
       <div class="stat-grid">
-        ${names.map((n) => `<div class="stat-box"><div class="n">${peopleTotals[n].total}</div><div class="l">${escapeHtml(n)} — FH ${peopleTotals[n].fh} / BH ${peopleTotals[n].bh}</div></div>`).join('')}
+        ${names.map((n) => `<div class="stat-box" style="--p-strong:${personColor(n).strong};"><div class="n">${peopleTotals[n].total}</div><div class="l"><span class="person-dot" style="background:${personColor(n).dot};"></span>${escapeHtml(n)} — FH ${peopleTotals[n].fh} / BH ${peopleTotals[n].bh}</div></div>`).join('')}
       </div>
     </div>
   `;
@@ -1241,12 +1313,13 @@ function buildByDateCharts() {
   const totals = pLogs.map((l) => logPersonGrandTotals(l, l.people.indexOf(person)).total);
 
   try {
+    const pc = personColor(person);
     destroyChart('trend');
     const ctx1 = document.getElementById('trendChart');
     if (ctx1) {
       _charts.trend = new Chart(ctx1, {
         type: 'line',
-        data: { labels, datasets: [{ label: 'Total score', data: totals, borderColor: '#B08D57', backgroundColor: 'rgba(176,141,87,0.15)', tension: 0.3, fill: true, pointRadius: 4 }] },
+        data: { labels, datasets: [{ label: 'Total score', data: totals, borderColor: pc.header, backgroundColor: pc.soft, tension: 0.3, fill: true, pointRadius: 4 }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
       });
     }
@@ -1304,7 +1377,7 @@ function buildByPersonCharts() {
     if (ctx1) {
       _charts.personBar = new Chart(ctx1, {
         type: 'bar',
-        data: { labels: names, datasets: [{ label: 'Total score', data: names.map((n) => peopleTotals[n].total), backgroundColor: '#2F5233', borderRadius: 6 }] },
+        data: { labels: names, datasets: [{ label: 'Total score', data: names.map((n) => peopleTotals[n].total), backgroundColor: names.map((n) => personColor(n).header), borderRadius: 6 }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
       });
     }
